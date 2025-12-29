@@ -1,0 +1,146 @@
+{
+  "name": "My workflow",
+  "nodes": [
+    {
+      "parameters": {
+        "rule": {
+          "interval": [
+            {
+              "triggerAtHour": 5
+            },
+            {}
+          ]
+        }
+      },
+      "type": "n8n-nodes-base.scheduleTrigger",
+      "typeVersion": 1.3,
+      "position": [0, 0],
+      "id": "26ef7940-7d51-4ca6-84f3-4e47097e316e",
+      "name": "Schedule Trigger"
+    },
+    {
+      "parameters": {
+        "operation": "getAll",
+        "limit": 2
+      },
+      "type": "n8n-nodes-base.strava",
+      "typeVersion": 1.1,
+      "position": [208, 0],
+      "id": "1d9c0865-998c-4730-8fd3-3c8c0cf3968d",
+      "name": "Get many activities",
+      "credentials": {
+        "stravaOAuth2Api": {
+          "name": "your credentials"
+        }
+      }
+    },
+    {
+      "parameters": {
+        "operation": "get",
+        "activityId": "YOUR_STRAVA_ACTIVITY_ID"
+      },
+      "type": "n8n-nodes-base.strava",
+      "typeVersion": 1.1,
+      "position": [432, 0],
+      "id": "3969bf34-2b1d-45bc-b037-b479ee74cbeb",
+      "name": "Get an activity",
+      "credentials": {
+        "stravaOAuth2Api": {
+          "name": "your credentials"
+        }
+      }
+    },
+    {
+      "parameters": {
+        "model": "gpt-4o",
+        "options": {}
+      },
+      "type": "@n8n/n8n-nodes-langchain.lmChatAzureOpenAi",
+      "typeVersion": 1,
+      "position": [608, 224],
+      "id": "c8df70fa-116b-4606-aae9-46090c7ee5a7",
+      "name": "Azure OpenAI Chat Model",
+      "credentials": {
+        "azureOpenAiApi": {
+          "name": "your credentials"
+        }
+      }
+    },
+    {
+      "parameters": {
+        "promptType": "define",
+        "text": "=You are a personal running analyst and endurance coaching assistant.\n\nYou are given the user's TWO MOST RECENT Strava running activities as raw JSON below.\nThe FIRST item is the most recent run.\nThe SECOND item is the previous run.\n\nAnalyze ONLY these two runs. Do NOT ask for more data.\n\nIMPORTANT:\n- distance is in METERS\n- elapsed_time is in SECONDS\n- elevation gain is in METERS\n\nStrava activities JSON:\n{{ JSON.stringify($json, null, 2) }}\n\nYour tasks:\n\n1. For the MOST RECENT run:\n   - Convert distance to kilometers\n   - Convert elapsed_time to minutes\n   - Calculate average pace (min/km)\n   - Estimate calories using:\n     calories = distance_in_km × 70 (assume 70 kg if weight is missing)\n\n2. For the PREVIOUS run:\n   - Convert distance to kilometers\n   - Convert elapsed_time to minutes\n   - Calculate average pace (min/km)\n\n3. Compare the two runs:\n   - Distance: longer / shorter / similar\n   - Pace: faster / slower / similar\n   - Duration: longer / shorter\n   - Comment on overall trend (improving, stable, recovery-focused)\n\n4. Coach-style interpretation:\n   - What changed between the two runs?\n   - Is the runner building endurance, maintaining consistency, or recovering?\n   - One clear recommendation for the next run\n\nRules:\n- NEVER use placeholders\n- NEVER ask for more data\n- If a value is missing, say \"Data not available\"\n- Keep the tone encouraging and coach-like\n- Output must be suitable for an email\n- Do not wrap output in code blocks\n\nOutput requirements (STRICT):\nReturn ONLY valid JSON.\n",
+        "options": {}
+      },
+      "type": "@n8n/n8n-nodes-langchain.agent",
+      "typeVersion": 3.1,
+      "position": [624, 0],
+      "id": "92660e67-b3e8-4dec-b1bb-e8f0d9a2389c",
+      "name": "AI Agent"
+    },
+    {
+      "parameters": {
+        "assignments": {
+          "assignments": [
+            {
+              "name": "subject",
+              "value": "Run Summary – Strava Activity",
+              "type": "string"
+            },
+            {
+              "name": "emailBody",
+              "value": "={{$json.output}}",
+              "type": "string"
+            }
+          ]
+        }
+      },
+      "type": "n8n-nodes-base.set",
+      "typeVersion": 3.4,
+      "position": [976, 0],
+      "id": "1a89fba7-1368-4fbb-8205-b382cd17e202",
+      "name": "Edit Fields"
+    },
+    {
+      "parameters": {
+        "sendTo": "your@email.com",
+        "subject": "={{$json.subject}}",
+        "message": "={{$json.emailBody}}"
+      },
+      "type": "n8n-nodes-base.gmail",
+      "typeVersion": 2.2,
+      "position": [1184, 0],
+      "id": "d9392312-0791-4960-ba00-dac839d46d56",
+      "name": "Send a message",
+      "credentials": {
+        "gmailOAuth2": {
+          "name": "your credentials"
+        }
+      }
+    }
+  ],
+  "connections": {
+    "Schedule Trigger": {
+      "main": [[{ "node": "Get many activities", "type": "main", "index": 0 }]]
+    },
+    "Get many activities": {
+      "main": [[{ "node": "Get an activity", "type": "main", "index": 0 }]]
+    },
+    "Get an activity": {
+      "main": [[{ "node": "AI Agent", "type": "main", "index": 0 }]]
+    },
+    "Azure OpenAI Chat Model": {
+      "ai_languageModel": [[{ "node": "AI Agent", "type": "ai_languageModel", "index": 0 }]]
+    },
+    "AI Agent": {
+      "main": [[{ "node": "Edit Fields", "type": "main", "index": 0 }]]
+    },
+    "Edit Fields": {
+      "main": [[{ "node": "Send a message", "type": "main", "index": 0 }]]
+    }
+  },
+  "active": true,
+  "settings": {
+    "executionOrder": "v1"
+  }
+}
